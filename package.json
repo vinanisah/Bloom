@@ -1,0 +1,23 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "lucide-react": "1.31.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/local.mjs && node tests/sky.mjs && node tests/reports.mjs"
+  },
+  "name": "bloom-lifetime",
+  "version": "2.0.0",
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

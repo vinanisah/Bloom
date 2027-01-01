@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Panduan Bloom</title><link rel="icon" href="./public/favicon.svg">
+<style>
+@font-face{font-family:Nunito;src:url('./public/fonts/Nunito_400Regular.woff')}
+@font-face{font-family:Nunito;src:url('./public/fonts/Nunito_700Bold.woff');font-weight:700}
+@font-face{font-family:Lora;src:url('./public/fonts/Lora_700Bold.woff');font-weight:700}
+*{box-sizing:border-box}body{margin:0;background:#fcf8fe;color:#44304b;font:16px/1.6 Nunito,sans-serif}
+main{max-width:820px;padding:22px 14px 60px;margin:auto}
+header{position:relative;isolation:isolate;overflow:hidden;border-radius:24px;padding:30px 26px 190px;background:#f8e1f5 url(./public/hill.webp) center bottom/100% auto no-repeat}
+header:before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(#ffeffa 10%,#ffedf9d9 42%,transparent 73%)}
+header img{position:absolute;bottom:5%;left:46%;width:80px}
+header b{letter-spacing:2px;text-transform:uppercase;color:#8b416c;font-size:.8rem}
+h1,h2{font:700 clamp(1.3rem,4vw,1.6rem)/1.22 Lora,serif;margin:0 0 14px;letter-spacing:-.04em}
+h1{font-size:clamp(1.9rem,6vw,2.7rem);margin:10px 0}h2 span{font:700 1rem Nunito;display:inline-grid;place-items:center;color:#8b416c;background:#ffedf6;width:36px;height:36px;border-radius:50%;margin:0 6px 0 0}
+section{border:1px solid #ecdfed;background:white;border-radius:20px;padding:clamp(18px,4vw,30px);margin-top:16px}
+li+li{margin-top:9px}ol,ul{margin:14px 0;padding-left:24px}p{margin:9px 0}p:last-child{margin-bottom:0}
+a{color:#84437e;text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+code{font: .91em monospace;overflow-wrap:anywhere;color:#743985}button,.button{font:700 .97rem Nunito;text-align:center;cursor:pointer;color:white;display:inline-block;background:#a2386a;padding:11px 18px;border:0;border-radius:12px;text-decoration:none}
+label{display:block;font-weight:700;margin:.6em 0}input,textarea{display:block;width:100%;max-width:100%;border-radius:10px;font:400 1rem Nunito;border:1px solid #ddccdf;padding:10px 14px;color:inherit;margin-top:3px}
+textarea{height:11em;font-family:monospace;font-size:13px}
+summary{cursor:pointer;font-weight:700;margin:12px 0}
+aside,form{border-radius:15px;padding:15px 17px;margin-top:14px;background:#f7f1fc}form{background:#fff5f9}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}nav a{padding:5px 11px;border-radius:20px;background:#f3e7f3;text-decoration:none;font-weight:700;font-size:.9rem}
+small{font-size:.9rem;color:#674968}section:target{border-color:#bb75ad}
+@media(max-width:540px){header{padding:22px 19px 123px}header img{width:56px;left:38%}}
+</style></head><body><main>
+<header><b>Bloom · Panduan pribadi</b><h1>Siapkan planner-mu</h1>
+<p>GitHub Pages menampilkan Bloom. Supabase menyimpan isi planner dan foto. Kamu bisa mencadangkan file bersandi ke Google Drive kapan saja.</p>
+<img alt="" src="./public/hike.webp"></header>
+<nav><a href="#tur">Tur fitur</a><a href="#akun">1 · Akun</a><a href="#kunci">2 · Config</a><a href="#pages">3 · GitHub</a><a href="#pindah">4 · Pindah data</a><a href="#drive">Drive</a><a href="#qada">Qada</a><a href="#bantuan">Bantuan</a></nav>
+<aside><b>Sudah memakai Bloom di GitHub?</b>
+<p>Unduh cadangan .bloom dan simpan di perangkat pribadi. Pertahankan <code>config.js</code> milikmu, proyek Supabase dan akun sebelumnya. <b>Kalau jadwal NU otomatis sudah aktif, langsung perbarui berkas web. Edisi ini tidak memerlukan perubahan SQL jika kamu sudah memakai Jadwal Otomatis atau Peta Kehidupan.</b> Jika baru beralih dari versi yang belum memiliki jadwal otomatis, buka <b>Supabase → SQL Editor → New query</b> lalu jalankan skrip pembaruan di bawah satu kali. Skrip ini juga ada di <code>supabase/jadwal-nu.sql</code>.</p>
+<details><summary>Skrip pembaruan jadwal untuk pemasangan lama</summary>
+<textarea id="nuSql" readonly spellcheck="false" aria-label="SQL pembaruan jadwal">begin;
+-- Bloom . Jadwal bulanan NU Online, untuk pemasangan lama atau baru.
+-- RPC memerlukan pengguna Supabase terautentikasi dan sesi utama Bloom aktif.
+do $install$
+begin
+ if exists (select 1 from pg_available_extensions where name='http') then
+  create extension if not exists http with schema extensions;
+ end if;
+exception when others then
+ raise warning 'Aktifkan ekstensi http di schema extensions untuk jadwal otomatis.';
+end
+$install$;
+create or replace function public.bloom_jadwal(ticket text,area text,ym text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog, extensions as $nu$
+declare
+ u uuid:=auth.uid(); result record; target text;
+begin
+ if u is null or not exists (select 1 from bloom_private.sessions s where s.owner=u
+  and not s.dream and s.expires&gt;now() and s.token_hash=bloom_private.h(ticket))
+  then return jsonb_build_object('status',403); end if;
+ if area is null or ym is null or area !~ '^[a-z-]{3,70}$'
+  or ym !~ '^(19[0-9]{2}|20[0-9]{2}|21[0-9]{2}|2200)-(0[1-9]|1[0-2])$'
+  or area &lt;&gt; all (string_to_array('kota-banda-aceh,kota-langsa,kota-lhokseumawe,kota-sabang,kota-subulussalam,kab-aceh-barat,kab-aceh-barat-daya,kab-aceh-besar,kab-aceh-jaya,kab-aceh-selatan,kab-aceh-singkil,kab-aceh-tamiang,kab-aceh-tengah,kab-aceh-tenggara,kab-aceh-timur,kab-aceh-utara,kab-bener-meriah,kab-bireuen,kab-gayo-lues,kab-nagan-raya,kab-pidie,kab-pidie-jaya,kab-simeulue,kota-binjai,kota-gunungsitoli,kota-medan,kota-padangsidimpuan,kota-pematangsiantar,kota-sibolga,kota-tanjung-balai,kota-tebing-tinggi,kab-asahan,kab-batu-bara,kab-dairi,kab-deli-serdang,kab-humbang-hasundutan,kab-karo,kab-labuhanbatu,kab-labuhanbatu-selatan,kab-labuhanbatu-utara,kab-langkat,kab-mandailing-natal,kab-nias,kab-nias-barat,kab-nias-selatan,kab-nias-utara,kab-padang-lawas,kab-padang-lawas-utara,kab-pakpak-bharat,kab-samosir,kab-serdang-bedagai,kab-simalungun,kab-tapanuli-selatan,kab-tapanuli-tengah,kab-tapanuli-utara,kab-toba-samosir,kota-bukittinggi,kota-padang,kota-padang-panjang,kota-pariaman,kota-payakumbuh,kota-sawahlunto,kota-solok,kab-agam,kab-dharmasraya,kab-kepulauan-mentawai,kab-lima-puluh-kota,kab-padang-pariaman,kab-pasaman,kab-pasaman-barat,kab-pesisir-selatan,kab-sijunjung,kab-solok,kab-solok-selatan,kab-tanah-datar,kota-dumai,kota-pekanbaru,kab-bengkalis,kab-indragiri-hilir,kab-indragiri-hulu,kab-kampar,kab-kepulauan-meranti,kab-kuantan-singingi,kab-pelalawan,kab-rokan-hilir,kab-rokan-hulu,kab-siak,kota-jambi,kota-sungai-penuh,kab-batanghari,kab-bungo,kab-kerinci,kab-merangin,kab-muaro-jambi,kab-sarolangun,kab-tanjung-jabung-barat,kab-tanjung-jabung-timur,kab-tebo,kota-lubuklinggau,kota-pagar-alam,kota-palembang,kota-prabumulih,kab-banyuasin,kab-empat-lawang,kab-lahat,kab-muara-enim,kab-musi-banyuasin,kab-musi-rawas,kab-musi-rawas-utara,kab-ogan-ilir,kab-ogan-komering-ilir,kab-ogan-komering-ulu,kab-ogan-komering-ulu-selatan,kab-ogan-komering-ulu-timur,kab-penukal-abab-lematang-ilir,kota-bengkulu,kab-bengkulu-selatan,kab-bengkulu-tengah,kab-bengkulu-utara,kab-kaur,kab-kepahiang,kab-lebong,kab-mukomuko,kab-rejang-lebong,kab-seluma,kota-bandar-lampung,kota-metro,kab-lampung-barat,kab-lampung-selatan,kab-lampung-tengah,kab-lampung-timur,kab-lampung-utara,kab-mesuji,kab-pesawaran,kab-pesisir-barat,kab-pringsewu,kab-tanggamus,kab-tulang-bawang,kab-tulang-bawang-barat,kab-way-kanan,kota-pangkal-pinang,kab-bangka,kab-bangka-barat,kab-bangka-selatan,kab-bangka-tengah,kab-belitung,kab-belitung-timur,kota-batam,kota-tanjung-pinang,kab-bintan,kab-karimun,kab-kepulauan-anambas,kab-lingga,kab-natuna,jakarta-barat,jakarta-pusat,jakarta-selatan,jakarta-timur,jakarta-utara,kepulauan-seribu,kota-bandung,kota-banjar,kota-bekasi,kota-bogor,kota-cimahi,kota-cirebon,kota-depok,kota-sukabumi,kota-tasikmalaya,kab-bandung,kab-bandung-barat,kab-bekasi,kab-bogor,kab-ciamis,kab-cianjur,kab-cirebon,kab-garut,kab-indramayu,kab-karawang,kab-kuningan,kab-majalengka,kab-pangandaran,kab-purwakarta,kab-subang,kab-sukabumi,kab-sumedang,kab-tasikmalaya,kota-magelang,kota-pekalongan,kota-salatiga,kota-semarang,kota-surakarta,kota-tegal,kab-banjarnegara,kab-banyumas,kab-batang,kab-blora,kab-boyolali,kab-brebes,kab-cilacap,kab-demak,kab-grobogan,kab-jepara,kab-karanganyar,kab-kebumen,kab-kendal,kab-klaten,kab-kudus,kab-magelang,kab-pati,kab-pekalongan,kab-pemalang,kab-purbalingga,kab-purworejo,kab-rembang,kab-semarang,kab-sragen,kab-sukoharjo,kab-tegal,kab-temanggung,kab-wonogiri,kab-wonosobo,kota-yogyakarta,kab-bantul,kab-gunungkidul,kab-kulon-progo,kab-sleman,kota-batu,kota-blitar,kota-kediri,kota-madiun,kota-malang,kota-mojokerto,kota-pasuruan,kota-probolinggo,kota-surabaya,kab-bangkalan,kab-banyuwangi,kab-blitar,kab-bojonegoro,kab-bondowoso,kab-gresik,kab-jember,kab-jombang,kab-kediri,kab-lamongan,kab-lumajang,kab-madiun,kab-magetan,kab-malang,kab-mojokerto,kab-nganjuk,kab-ngawi,kab-pacitan,kab-pamekasan,kab-pasuruan,kab-ponorogo,kab-probolinggo,kab-sampang,kab-sidoarjo,kab-situbondo,kab-sumenep,kab-trenggalek,kab-tuban,kab-tulungagung,kota-cilegon,kota-serang,kota-tangerang,kota-tangerang-selatan,kab-lebak,kab-pandeglang,kab-serang,kab-tangerang,kota-denpasar,kab-badung,kab-bangli,kab-buleleng,kab-gianyar,kab-jembrana,kab-karangasem,kab-klungkung,kab-tabanan,kota-bima,kota-mataram,kab-bima,kab-dompu,kab-lombok-barat,kab-lombok-tengah,kab-lombok-timur,kab-lombok-utara,kab-sumbawa,kab-sumbawa-barat,kota-kupang,kab-alor,kab-belu,kab-ende,kab-flores-timur,kab-kupang,kab-lembata,kab-malaka,kab-manggarai,kab-manggarai-barat,kab-manggarai-timur,kab-nagekeo,kab-ngada,kab-rote-ndao,kab-sabu-raijua,kab-sikka,kab-sumba-barat,kab-sumba-barat-daya,kab-sumba-tengah,kab-sumba-timur,kab-timor-tengah-selatan,kab-timor-tengah-utara,kota-pontianak,kota-singkawang,kab-bengkayang,kab-kapuas-hulu,kab-kayong-utara,kab-ketapang,kab-kubu-raya,kab-landak,kab-melawi,kab-mempawah,kab-sambas,kab-sanggau,kab-sekadau,kab-sintang,kota-palangka-raya,kab-barito-selatan,kab-barito-timur,kab-barito-utara,kab-gunung-mas,kab-kapuas,kab-katingan,kab-kotawaringin-barat,kab-kotawaringin-timur,kab-lamandau,kab-murung-raya,kab-pulang-pisau,kab-seruyan,kab-sukamara,kota-banjarbaru,kota-banjarmasin,kab-balangan,kab-banjar,kab-barito-kuala,kab-hulu-sungai-selatan,kab-hulu-sungai-tengah,kab-hulu-sungai-utara,kab-kotabaru,kab-tabalong,kab-tanah-bumbu,kab-tanah-laut,kab-tapin,kota-balikpapan,kota-bontang,kota-samarinda,kab-berau,kab-kutai-barat,kab-kutai-kartanegara,kab-kutai-timur,kab-mahakam-ulu,kab-paser,kab-penajam-paser-utara,kota-tarakan,kab-bulungan,kab-malinau,kab-nunukan,kab-tana-tidung,kota-bitung,kota-kotamobagu,kota-manado,kota-tomohon,kab-bolaang-mongondow,kab-bolaang-mongondow-selatan,kab-bolaang-mongondow-timur,kab-bolaang-mongondow-utara,kab-kepulauan-sangihe,kab-kepulauan-siau-tagulandang-biaro,kab-kepulauan-talaud,kab-minahasa,kab-minahasa-selatan,kab-minahasa-tenggara,kab-minahasa-utara,kota-palu,kab-banggai,kab-banggai-kepulauan,kab-banggai-laut,kab-buol,kab-donggala,kab-morowali,kab-morowali-utara,kab-parigi-moutong,kab-poso,kab-sigi,kab-tojo-una-una,kab-toli-toli,kota-makassar,kota-palopo,kota-parepare,kab-bantaeng,kab-barru,kab-bone,kab-bulukumba,kab-enrekang,kab-gowa,kab-jeneponto,kab-kepulauan-selayar,kab-luwu,kab-luwu-timur,kab-luwu-utara,kab-maros,kab-pangkajene-dan-kepulauan,kab-pinrang,kab-sidenreng-rappang,kab-sinjai,kab-soppeng,kab-takalar,kab-tana-toraja,kab-toraja-utara,kab-wajo,kota-baubau,kota-kendari,kab-bombana,kab-buton,kab-buton-selatan,kab-buton-tengah,kab-buton-utara,kab-kolaka,kab-kolaka-timur,kab-kolaka-utara,kab-konawe,kab-konawe-kepulauan,kab-konawe-selatan,kab-konawe-utara,kab-muna,kab-muna-barat,kab-wakatobi,kota-gorontalo,kab-boalemo,kab-bone-bolango,kab-gorontalo,kab-gorontalo-utara,kab-pohuwato,kab-majene,kab-mamasa,kab-mamuju,kab-mamuju-tengah,kab-mamuju-utara,kab-polewali-mandar,kota-ambon,kota-tual,kab-buru,kab-buru-selatan,kab-kepulauan-aru,kab-maluku-barat-daya,kab-maluku-tengah,kab-maluku-tenggara,kab-maluku-tenggara-barat,kab-seram-bagian-barat,kab-seram-bagian-timur,kota-ternate,kota-tidore-kepulauan,kab-halmahera-barat,kab-halmahera-selatan,kab-halmahera-tengah,kab-halmahera-timur,kab-halmahera-utara,kab-kepulauan-sula,kab-pulau-morotai,kab-pulau-taliabu,kota-jayapura,kab-biak-numfor,kab-jayapura,kab-keerom,kab-kepulauan-yapen,kab-mamberamo-raya,kab-sarmi,kab-supiori,kab-waropen,kab-fakfak,kab-kaimana,kab-manokwari,kab-manokwari-selatan,kab-pegunungan-arfak,kab-teluk-bintuni,kab-teluk-wondama,kab-asmat,kab-boven-digoel,kab-mappi,kab-merauke,kab-deiyai,kab-dogiyai,kab-intan-jaya,kab-mimika,kab-nabire,kab-paniai,kab-puncak,kab-puncak-jaya,kab-jayawijaya,kab-lanny-jaya,kab-mamberamo-tengah,kab-nduga,kab-pegunungan-bintang,kab-tolikara,kab-yahukimo,kab-yalimo,kota-sorong,kab-maybrat,kab-raja-ampat,kab-sorong,kab-sorong-selatan,kab-tambrauw',','))
+  then return jsonb_build_object('status',400); end if;
+ target:='https://jadwalsholat.nu.or.id/'||area||'/'||left(ym,4)||'/'||right(ym,2)::integer;
+ begin
+  select status,content into result from extensions.http_get(target);
+  if result.status=404 then return jsonb_build_object('status',404); end if;
+  if result.status&lt;&gt;200 or result.content is null or octet_length(result.content)&gt;1500000
+   then return jsonb_build_object('status',502); end if;
+  return jsonb_build_object('status',200,'page',split_part(result.content,'&lt;/table&gt;',1)||'&lt;/table&gt;');
+ exception when undefined_function or invalid_schema_name then
+  return jsonb_build_object('status',501);
+ when others then return jsonb_build_object('status',503);
+ end;
+end
+$nu$;
+revoke all on function public.bloom_jadwal(text,text,text) from public, anon, authenticated;
+grant execute on function public.bloom_jadwal(text,text,text) to authenticated;
+commit;
+</textarea>
+<button type="button" id="copyNu">Salin SQL pembaruan</button> <span id="nuResult" role="status"></span>
+</details>
+<p>Ganti berkas web dan folder <code>public</code> di repositori yang sama. Lewati <code>config.js</code> kosong dari paket ini dan jangan unggah file .bloom. Setelah GitHub Pages selesai memperbarui situs, muat ulang halaman dan buka <b>Ibadah harian → Ubah lokasi</b>. <a href="#tur">Baca cara pakai</a>.</p>
+<p>Untuk pemasangan pertama, langsung ikuti panduan di bawah. Skrip lengkap sudah mencakup pembaruan jadwal.</p></aside>
+<section id="akun"><h2><span>1</span> Siapkan Supabase</h2>
+<p>Ekstrak seluruh ZIP di laptop dan buka panduan ini. Tidak perlu memasang aplikasi untuk menyiapkan web.</p>
+<ol><li>Masuk ke <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">Supabase</a>. Buat proyek baru khusus Bloom dan simpan sandi database di tempat pribadi.</li>
+<li>Buka <b>SQL Editor → New query</b>. Salin seluruh skrip di bawah, tempel, lalu tekan <b>Run</b> sekali. Tunggu sampai sukses. Skrip ini membuat tabel, pengaturan akses per akun dan penyimpanan foto privat.</li></ol>
+<details><summary>Tampilkan skrip pemasangan</summary><textarea id="sql" readonly spellcheck="false" aria-label="SQL pemasangan">-- Bloom 2027. Jalankan utuh di SQL Editor pada proyek Supabase baru milikmu.
+-- Menjalankannya lagi tidak menghapus catatan yang tersimpan.
+begin;
+create schema if not exists bloom_private;
+revoke all on schema bloom_private from public, anon, authenticated;
+create sequence if not exists bloom_private.revs;
+create table if not exists bloom_private.accounts (
+ owner uuid primary key references auth.users(id) on delete cascade,
+ salt text not null, verifier text not null, recovery_hash text not null,
+ main_key text not null, dream_key text not null,
+ failed int not null default 0, pause_until timestamptz
+);
+create table if not exists bloom_private.sessions(
+ owner uuid references bloom_private.accounts(owner) on delete cascade,
+ token_hash text primary key, dream boolean not null, expires timestamptz not null,
+ parent_hash text references bloom_private.sessions(token_hash) on delete cascade
+);
+create index if not exists bloom_sessions_owner on bloom_private.sessions(owner);
+create table if not exists bloom_private.entries(
+ owner uuid references bloom_private.accounts(owner) on delete cascade,
+ field text not null, val text not null, rev bigint not null, primary key(owner,field)
+);
+create index if not exists bloom_changes on bloom_private.entries(owner,rev);
+create table if not exists bloom_private.letters(
+ owner uuid references bloom_private.accounts(owner) on delete cascade,
+ id uuid not null, title text not null, body text not null, posted date not null, opens date not null,
+ primary key(owner,id)
+);
+alter table bloom_private.accounts enable row level security;
+alter table bloom_private.sessions enable row level security;
+alter table bloom_private.entries enable row level security;
+alter table bloom_private.letters enable row level security;
+revoke all on all tables in schema bloom_private from public, anon, authenticated;
+revoke all on all sequences in schema bloom_private from public, anon, authenticated;
+
+create or replace function bloom_private.h(s text) returns text language sql immutable strict set search_path=''
+ as $$ select encode(sha256(convert_to(s,'UTF8')),'hex') $$;
+create or replace function bloom_private.random_key() returns text language sql volatile set search_path=''
+ as $$ select replace(gen_random_uuid()::text || gen_random_uuid()::text,'-','') $$;
+
+create or replace function public.bloom_api(action text, token text, payload jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $bloom$
+declare
+ u uuid:=auth.uid();
+ a bloom_private.accounts%rowtype;
+ e bloom_private.entries%rowtype;
+ m text:=coalesce(payload-&gt;&gt;'mode','');
+ f text:=coalesce(payload-&gt;&gt;'field','');
+ v text:=coalesce(payload-&gt;&gt;'val','');
+ th text:=bloom_private.h(coalesce(token,''));
+ rec text; ticket text; auth_ok boolean; is_dream boolean; wanted boolean;
+ changes jsonb; saved bigint; due date;
+ now_day date:=(now() at time zone 'Asia/Jakarta')::date;
+ bad constant jsonb:='{"status":400}'; closed constant jsonb:='{"status":401}';
+ ok constant jsonb:='{"status":200,"body":true}';
+begin
+ if u is null then return closed; end if;
+ if payload is null or jsonb_typeof(payload)&lt;&gt;'object' then return bad; end if;
+ select * into a from bloom_private.accounts where owner=u for update;
+ if action='access_get' then
+   return jsonb_build_object('status',200,'body',jsonb_build_object('owner',u,'salt',coalesce(a.salt,'')));
+ end if;
+ delete from bloom_private.sessions where owner=u and expires&lt;=now();
+ select dream into is_dream from bloom_private.sessions where owner=u and token_hash=th and expires&gt;now();
+ if action='access_put' then
+   if (payload-&gt;&gt;'owner') is distinct from u::text then return closed; end if;
+   if m='lock' then
+     delete from bloom_private.sessions where owner=u and token_hash=th;
+     return ok;
+   end if;
+   if m not in ('create','login','dream','change','recover') then return bad; end if;
+   if (m='create')&lt;&gt;(a.owner is null) then return '{"status":409}'; end if;
+   if m='dream' and is_dream is distinct from false then return closed; end if;
+   if a.pause_until&gt;now() then return '{"status":429}'; end if;
+   auth_ok:=case
+     when m='create' then true
+     when m='recover' then bloom_private.h(replace(upper(payload-&gt;&gt;'code'),'-',''))=a.recovery_hash
+     else bloom_private.h(payload-&gt;&gt;'proof')=a.verifier end;
+   if auth_ok is not true then
+     update bloom_private.accounts set failed=case when failed&gt;=4 then 0 else failed+1 end,
+       pause_until=case when failed&gt;=4 then now()+interval '60 seconds' else null end where owner=u;
+     return '{"status":403}';
+   end if;
+   if m in ('create','change','recover') then
+     if coalesce(payload-&gt;&gt;'salt','')!~'^[a-f0-9-]{36}$' or coalesce(payload-&gt;&gt;'nextProof','')!~'^[a-f0-9]{64}$' then return bad; end if;
+     rec:=upper(replace(gen_random_uuid()::text,'-',''));
+     if m='create' then
+       insert into bloom_private.accounts(owner,salt,verifier,recovery_hash,main_key,dream_key)
+         values(u,payload-&gt;&gt;'salt',bloom_private.h(payload-&gt;&gt;'nextProof'),bloom_private.h(rec),
+         bloom_private.random_key(),bloom_private.random_key()) on conflict do nothing;
+       if not found then return '{"status":409}'; end if;
+     else
+       update bloom_private.accounts set salt=payload-&gt;&gt;'salt',verifier=bloom_private.h(payload-&gt;&gt;'nextProof'),
+         recovery_hash=bloom_private.h(rec),failed=0,pause_until=null where owner=u;
+       delete from bloom_private.sessions where owner=u;
+     end if;
+     return jsonb_build_object('status',200,'body',jsonb_build_object('recovery',rec));
+   end if;
+   update bloom_private.accounts set failed=0,pause_until=null where owner=u;
+   ticket:=bloom_private.random_key();
+   insert into bloom_private.sessions(owner,token_hash,dream,expires,parent_hash)
+     values(u,bloom_private.h(ticket),m='dream',now()+interval '10 minutes',case when m='dream' then th end);
+   return jsonb_build_object('status',200,'body',jsonb_build_object('token',ticket,
+     'secret',case when m='dream' then a.dream_key else a.main_key end));
+ end if;
+ if is_dream is null then return closed; end if;
+ wanted:=case when action='plan_get' then coalesce((payload-&gt;&gt;'dream')::boolean,false)
+              when action='plan_put' then f like 'dream%' else false end;
+ if wanted is distinct from is_dream then return closed; end if;
+ update bloom_private.sessions set expires=now()+interval '10 minutes' where token_hash=th and owner=u;
+ if action='plan_get' then
+   select coalesce(jsonb_agg(to_jsonb(t) order by t.rev),'[]'::jsonb) into changes from (
+     select field,val,rev from bloom_private.entries where owner=u and rev&gt;coalesce((payload-&gt;&gt;'after')::bigint,0)
+       and (field like 'dream%')=is_dream order by rev limit 500
+   ) t;
+   return jsonb_build_object('status',200,'body',jsonb_build_object('owner',u,'rows',changes));
+ elsif action='plan_put' then
+   if (payload-&gt;&gt;'account') is distinct from u::text or f!~'^[a-z]+:[a-zA-Z0-9_.:-]{1,120}$' or
+       v not like 'b4.%' or length(v)&gt;1800000 or coalesce(payload-&gt;&gt;'base','')!~'^[0-9]{1,18}$' then return bad; end if;
+   select * into e from bloom_private.entries where owner=u and field=f;
+   if coalesce(e.rev,0)&lt;&gt;(payload-&gt;&gt;'base')::bigint then
+     if e.rev is null then return bad; end if;
+     return jsonb_build_object('status',409,'body',jsonb_build_object('field',f,'val',e.val,'rev',e.rev));
+   end if;
+   saved:=nextval('bloom_private.revs');
+   insert into bloom_private.entries(owner,field,val,rev) values(u,f,v,saved)
+     on conflict(owner,field) do update set val=excluded.val,rev=excluded.rev;
+   return jsonb_build_object('status',200,'body',jsonb_build_object('field',f,'val',v,'rev',saved));
+ elsif action='letters_get' then
+   select coalesce(jsonb_agg(to_jsonb(t) order by t.opens,t.posted desc),'[]'::jsonb) into changes from (
+     select id,title,opens,posted,case when opens&lt;=now_day then body end as body from bloom_private.letters where owner=u
+   ) t;
+   return jsonb_build_object('status',200,'body',jsonb_build_object('today',now_day,'letters',changes));
+ elsif action='letters_put' then
+   if coalesce(payload-&gt;&gt;'id','')!~'^[0-9a-f-]{36}$' then return bad; end if;
+   if payload-&gt;&gt;'remove'='true' then
+     delete from bloom_private.letters where owner=u and id=(payload-&gt;&gt;'id')::uuid; return ok;
+   end if;
+   due:=(payload-&gt;&gt;'opens')::date;
+   if due is null or due&lt;=now_day or due&gt;date '2200-12-31'
+      or coalesce(payload-&gt;&gt;'title','') not like 'b4.%' or length(payload-&gt;&gt;'title')&gt;1100
+      or coalesce(payload-&gt;&gt;'body','') not like 'b4.%' or length(payload-&gt;&gt;'body')&gt;115000 then return bad; end if;
+   insert into bloom_private.letters(owner,id,posted,opens,title,body) values(u,(payload-&gt;&gt;'id')::uuid,
+     now_day,due,payload-&gt;&gt;'title',payload-&gt;&gt;'body') on conflict do nothing;
+   return ok;
+ end if;
+ return bad;
+end;
+$bloom$;
+revoke all on function public.bloom_api(text,text,jsonb) from public,anon;
+grant execute on function public.bloom_api(text,text,jsonb) to authenticated;
+
+insert into storage.buckets(id,name,public) values('bloom-photos','bloom-photos',false)
+ on conflict(id) do update set public=false;
+drop policy if exists bloom_read on storage.objects;
+drop policy if exists bloom_add on storage.objects;
+drop policy if exists bloom_remove on storage.objects;
+create policy bloom_read on storage.objects for select to authenticated
+ using(bucket_id='bloom-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy bloom_add on storage.objects for insert to authenticated
+ with check(bucket_id='bloom-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy bloom_remove on storage.objects for delete to authenticated
+ using(bucket_id='bloom-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+-- Bloom . Jadwal bulanan NU Online, untuk pemasangan lama atau baru.
+-- RPC memerlukan pengguna Supabase terautentikasi dan sesi utama Bloom aktif.
+do $install$
+begin
+ if exists (select 1 from pg_available_extensions where name='http') then
+  create extension if not exists http with schema extensions;
+ end if;
+exception when others then
+ raise warning 'Aktifkan ekstensi http di schema extensions untuk jadwal otomatis.';
+end
+$install$;
+create or replace function public.bloom_jadwal(ticket text,area text,ym text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog, extensions as $nu$
+declare
+ u uuid:=auth.uid(); result record; target text;
+begin
+ if u is null or not exists (select 1 from bloom_private.sessions s where s.owner=u
+  and not s.dream and s.expires&gt;now() and s.token_hash=bloom_private.h(ticket))
+  then return jsonb_build_object('status',403); end if;
+ if area is null or ym is null or area !~ '^[a-z-]{3,70}$'
+  or ym !~ '^(19[0-9]{2}|20[0-9]{2}|21[0-9]{2}|2200)-(0[1-9]|1[0-2])$'
+  or area &lt;&gt; all (string_to_array('kota-banda-aceh,kota-langsa,kota-lhokseumawe,kota-sabang,kota-subulussalam,kab-aceh-barat,kab-aceh-barat-daya,kab-aceh-besar,kab-aceh-jaya,kab-aceh-selatan,kab-aceh-singkil,kab-aceh-tamiang,kab-aceh-tengah,kab-aceh-tenggara,kab-aceh-timur,kab-aceh-utara,kab-bener-meriah,kab-bireuen,kab-gayo-lues,kab-nagan-raya,kab-pidie,kab-pidie-jaya,kab-simeulue,kota-binjai,kota-gunungsitoli,kota-medan,kota-padangsidimpuan,kota-pematangsiantar,kota-sibolga,kota-tanjung-balai,kota-tebing-tinggi,kab-asahan,kab-batu-bara,kab-dairi,kab-deli-serdang,kab-humbang-hasundutan,kab-karo,kab-labuhanbatu,kab-labuhanbatu-selatan,kab-labuhanbatu-utara,kab-langkat,kab-mandailing-natal,kab-nias,kab-nias-barat,kab-nias-selatan,kab-nias-utara,kab-padang-lawas,kab-padang-lawas-utara,kab-pakpak-bharat,kab-samosir,kab-serdang-bedagai,kab-simalungun,kab-tapanuli-selatan,kab-tapanuli-tengah,kab-tapanuli-utara,kab-toba-samosir,kota-bukittinggi,kota-padang,kota-padang-panjang,kota-pariaman,kota-payakumbuh,kota-sawahlunto,kota-solok,kab-agam,kab-dharmasraya,kab-kepulauan-mentawai,kab-lima-puluh-kota,kab-padang-pariaman,kab-pasaman,kab-pasaman-barat,kab-pesisir-selatan,kab-sijunjung,kab-solok,kab-solok-selatan,kab-tanah-datar,kota-dumai,kota-pekanbaru,kab-bengkalis,kab-indragiri-hilir,kab-indragiri-hulu,kab-kampar,kab-kepulauan-meranti,kab-kuantan-singingi,kab-pelalawan,kab-rokan-hilir,kab-rokan-hulu,kab-siak,kota-jambi,kota-sungai-penuh,kab-batanghari,kab-bungo,kab-kerinci,kab-merangin,kab-muaro-jambi,kab-sarolangun,kab-tanjung-jabung-barat,kab-tanjung-jabung-timur,kab-tebo,kota-lubuklinggau,kota-pagar-alam,kota-palembang,kota-prabumulih,kab-banyuasin,kab-empat-lawang,kab-lahat,kab-muara-enim,kab-musi-banyuasin,kab-musi-rawas,kab-musi-rawas-utara,kab-ogan-ilir,kab-ogan-komering-ilir,kab-ogan-komering-ulu,kab-ogan-komering-ulu-selatan,kab-ogan-komering-ulu-timur,kab-penukal-abab-lematang-ilir,kota-bengkulu,kab-bengkulu-selatan,kab-bengkulu-tengah,kab-bengkulu-utara,kab-kaur,kab-kepahiang,kab-lebong,kab-mukomuko,kab-rejang-lebong,kab-seluma,kota-bandar-lampung,kota-metro,kab-lampung-barat,kab-lampung-selatan,kab-lampung-tengah,kab-lampung-timur,kab-lampung-utara,kab-mesuji,kab-pesawaran,kab-pesisir-barat,kab-pringsewu,kab-tanggamus,kab-tulang-bawang,kab-tulang-bawang-barat,kab-way-kanan,kota-pangkal-pinang,kab-bangka,kab-bangka-barat,kab-bangka-selatan,kab-bangka-tengah,kab-belitung,kab-belitung-timur,kota-batam,kota-tanjung-pinang,kab-bintan,kab-karimun,kab-kepulauan-anambas,kab-lingga,kab-natuna,jakarta-barat,jakarta-pusat,jakarta-selatan,jakarta-timur,jakarta-utara,kepulauan-seribu,kota-bandung,kota-banjar,kota-bekasi,kota-bogor,kota-cimahi,kota-cirebon,kota-depok,kota-sukabumi,kota-tasikmalaya,kab-bandung,kab-bandung-barat,kab-bekasi,kab-bogor,kab-ciamis,kab-cianjur,kab-cirebon,kab-garut,kab-indramayu,kab-karawang,kab-kuningan,kab-majalengka,kab-pangandaran,kab-purwakarta,kab-subang,kab-sukabumi,kab-sumedang,kab-tasikmalaya,kota-magelang,kota-pekalongan,kota-salatiga,kota-semarang,kota-surakarta,kota-tegal,kab-banjarnegara,kab-banyumas,kab-batang,kab-blora,kab-boyolali,kab-brebes,kab-cilacap,kab-demak,kab-grobogan,kab-jepara,kab-karanganyar,kab-kebumen,kab-kendal,kab-klaten,kab-kudus,kab-magelang,kab-pati,kab-pekalongan,kab-pemalang,kab-purbalingga,kab-purworejo,kab-rembang,kab-semarang,kab-sragen,kab-sukoharjo,kab-tegal,kab-temanggung,kab-wonogiri,kab-wonosobo,kota-yogyakarta,kab-bantul,kab-gunungkidul,kab-kulon-progo,kab-sleman,kota-batu,kota-blitar,kota-kediri,kota-madiun,kota-malang,kota-mojokerto,kota-pasuruan,kota-probolinggo,kota-surabaya,kab-bangkalan,kab-banyuwangi,kab-blitar,kab-bojonegoro,kab-bondowoso,kab-gresik,kab-jember,kab-jombang,kab-kediri,kab-lamongan,kab-lumajang,kab-madiun,kab-magetan,kab-malang,kab-mojokerto,kab-nganjuk,kab-ngawi,kab-pacitan,kab-pamekasan,kab-pasuruan,kab-ponorogo,kab-probolinggo,kab-sampang,kab-sidoarjo,kab-situbondo,kab-sumenep,kab-trenggalek,kab-tuban,kab-tulungagung,kota-cilegon,kota-serang,kota-tangerang,kota-tangerang-selatan,kab-lebak,kab-pandeglang,kab-serang,kab-tangerang,kota-denpasar,kab-badung,kab-bangli,kab-buleleng,kab-gianyar,kab-jembrana,kab-karangasem,kab-klungkung,kab-tabanan,kota-bima,kota-mataram,kab-bima,kab-dompu,kab-lombok-barat,kab-lombok-tengah,kab-lombok-timur,kab-lombok-utara,kab-sumbawa,kab-sumbawa-barat,kota-kupang,kab-alor,kab-belu,kab-ende,kab-flores-timur,kab-kupang,kab-lembata,kab-malaka,kab-manggarai,kab-manggarai-barat,kab-manggarai-timur,kab-nagekeo,kab-ngada,kab-rote-ndao,kab-sabu-raijua,kab-sikka,kab-sumba-barat,kab-sumba-barat-daya,kab-sumba-tengah,kab-sumba-timur,kab-timor-tengah-selatan,kab-timor-tengah-utara,kota-pontianak,kota-singkawang,kab-bengkayang,kab-kapuas-hulu,kab-kayong-utara,kab-ketapang,kab-kubu-raya,kab-landak,kab-melawi,kab-mempawah,kab-sambas,kab-sanggau,kab-sekadau,kab-sintang,kota-palangka-raya,kab-barito-selatan,kab-barito-timur,kab-barito-utara,kab-gunung-mas,kab-kapuas,kab-katingan,kab-kotawaringin-barat,kab-kotawaringin-timur,kab-lamandau,kab-murung-raya,kab-pulang-pisau,kab-seruyan,kab-sukamara,kota-banjarbaru,kota-banjarmasin,kab-balangan,kab-banjar,kab-barito-kuala,kab-hulu-sungai-selatan,kab-hulu-sungai-tengah,kab-hulu-sungai-utara,kab-kotabaru,kab-tabalong,kab-tanah-bumbu,kab-tanah-laut,kab-tapin,kota-balikpapan,kota-bontang,kota-samarinda,kab-berau,kab-kutai-barat,kab-kutai-kartanegara,kab-kutai-timur,kab-mahakam-ulu,kab-paser,kab-penajam-paser-utara,kota-tarakan,kab-bulungan,kab-malinau,kab-nunukan,kab-tana-tidung,kota-bitung,kota-kotamobagu,kota-manado,kota-tomohon,kab-bolaang-mongondow,kab-bolaang-mongondow-selatan,kab-bolaang-mongondow-timur,kab-bolaang-mongondow-utara,kab-kepulauan-sangihe,kab-kepulauan-siau-tagulandang-biaro,kab-kepulauan-talaud,kab-minahasa,kab-minahasa-selatan,kab-minahasa-tenggara,kab-minahasa-utara,kota-palu,kab-banggai,kab-banggai-kepulauan,kab-banggai-laut,kab-buol,kab-donggala,kab-morowali,kab-morowali-utara,kab-parigi-moutong,kab-poso,kab-sigi,kab-tojo-una-una,kab-toli-toli,kota-makassar,kota-palopo,kota-parepare,kab-bantaeng,kab-barru,kab-bone,kab-bulukumba,kab-enrekang,kab-gowa,kab-jeneponto,kab-kepulauan-selayar,kab-luwu,kab-luwu-timur,kab-luwu-utara,kab-maros,kab-pangkajene-dan-kepulauan,kab-pinrang,kab-sidenreng-rappang,kab-sinjai,kab-soppeng,kab-takalar,kab-tana-toraja,kab-toraja-utara,kab-wajo,kota-baubau,kota-kendari,kab-bombana,kab-buton,kab-buton-selatan,kab-buton-tengah,kab-buton-utara,kab-kolaka,kab-kolaka-timur,kab-kolaka-utara,kab-konawe,kab-konawe-kepulauan,kab-konawe-selatan,kab-konawe-utara,kab-muna,kab-muna-barat,kab-wakatobi,kota-gorontalo,kab-boalemo,kab-bone-bolango,kab-gorontalo,kab-gorontalo-utara,kab-pohuwato,kab-majene,kab-mamasa,kab-mamuju,kab-mamuju-tengah,kab-mamuju-utara,kab-polewali-mandar,kota-ambon,kota-tual,kab-buru,kab-buru-selatan,kab-kepulauan-aru,kab-maluku-barat-daya,kab-maluku-tengah,kab-maluku-tenggara,kab-maluku-tenggara-barat,kab-seram-bagian-barat,kab-seram-bagian-timur,kota-ternate,kota-tidore-kepulauan,kab-halmahera-barat,kab-halmahera-selatan,kab-halmahera-tengah,kab-halmahera-timur,kab-halmahera-utara,kab-kepulauan-sula,kab-pulau-morotai,kab-pulau-taliabu,kota-jayapura,kab-biak-numfor,kab-jayapura,kab-keerom,kab-kepulauan-yapen,kab-mamberamo-raya,kab-sarmi,kab-supiori,kab-waropen,kab-fakfak,kab-kaimana,kab-manokwari,kab-manokwari-selatan,kab-pegunungan-arfak,kab-teluk-bintuni,kab-teluk-wondama,kab-asmat,kab-boven-digoel,kab-mappi,kab-merauke,kab-deiyai,kab-dogiyai,kab-intan-jaya,kab-mimika,kab-nabire,kab-paniai,kab-puncak,kab-puncak-jaya,kab-jayawijaya,kab-lanny-jaya,kab-mamberamo-tengah,kab-nduga,kab-pegunungan-bintang,kab-tolikara,kab-yahukimo,kab-yalimo,kota-sorong,kab-maybrat,kab-raja-ampat,kab-sorong,kab-sorong-selatan,kab-tambrauw',','))
+  then return jsonb_build_object('status',400); end if;
+ target:='https://jadwalsholat.nu.or.id/'||area||'/'||left(ym,4)||'/'||right(ym,2)::integer;
+ begin
+  select status,content into result from extensions.http_get(target);
+  if result.status=404 then return jsonb_build_object('status',404); end if;
+  if result.status&lt;&gt;200 or result.content is null or octet_length(result.content)&gt;1500000
+   then return jsonb_build_object('status',502); end if;
+  return jsonb_build_object('status',200,'page',split_part(result.content,'&lt;/table&gt;',1)||'&lt;/table&gt;');
+ exception when undefined_function or invalid_schema_name then
+  return jsonb_build_object('status',501);
+ when others then return jsonb_build_object('status',503);
+ end;
+end
+$nu$;
+revoke all on function public.bloom_jadwal(text,text,text) from public, anon, authenticated;
+grant execute on function public.bloom_jadwal(text,text,text) to authenticated;
+commit;
+</textarea>
+<button id="copy">Salin skrip SQL</button><p role="status" id="copied"></p></details>
+<ol start="3"><li>Di <b>Authentication → Users → Add user → Create new user</b>, buat akun pribadi dengan email dan sandi akun planner. Konfirmasikan email, atau centang <b>Auto Confirm User</b> untuk email milikmu.</li>
+<li>Di pengaturan Authentication, matikan <b>Allow new users to sign up</b> agar akun lain tidak bisa dibuat dari luar. Biarkan metode masuk email dan sandi aktif.</li></ol>
+<aside><b>Jangan mengunggah catatan pribadi ke GitHub.</b> Kode situs dan nilai publik di config.js bisa dibaca pengunjung. Simpan sandi, kode pemulihan, cadangan, dan foto pribadimu di tempat terpisah.</aside>
+</section>
+<section id="kunci"><h2><span>2</span> Buat config.js</h2>
+<p>Ambil <b>Project URL</b> dan <b>Publishable key</b> dari tombol <b>Connect</b> atau bagian <b>Project Settings → API Keys</b> di Supabase. Masukkan dua nilai publik itu ke formulir lokal ini. Nilainya hanya dipakai untuk membuat file di perangkat ini.</p>
+<form id="gen" autocomplete="off">
+<label>Project URL <input required id="url" type="url" placeholder="https://contoh.supabase.co"></label>
+<label>Publishable key <input required id="pk" placeholder="sb_publishable_…"></label>
+<label>Google Client ID (opsional)<input id="google" placeholder="…apps.googleusercontent.com"></label>
+<small>Gunakan kunci berawalan sb_publishable_. Jangan masukkan secret key, service_role, kata sandi atau OAuth client secret.</small>
+<p><button>Unduh config.js</button></p><p role="status" id="note"></p></form>
+<p>Ganti <code>config.js</code> bawaan ZIP dengan hasil unduhan. Jika namanya <code>config (1).js</code>, ubah menjadi <code>config.js</code>.</p>
+</section>
+<section id="pages"><h2><span>3</span> Unggah ke GitHub Pages</h2>
+<ol><li>Di <a href="https://github.com/new" target="_blank" rel="noopener">GitHub</a>, buat repositori kosong, misalnya <b>bloom-harianku</b>, yang mendukung GitHub Pages. Gunakan akun atau domain tempat semua situsnya kamu percayai.</li>
+<li>Pilih <b>Upload files</b>. Tarik <b>isi folder hasil ekstrak</b> ke halaman GitHub. Pastikan <code>index.html</code> dan <code>config.js</code> langsung terlihat di tingkat paling atas dan folder <code>public</code> tetap utuh. Klik <b>Commit changes</b>. File ZIP sendiri tidak perlu diunggah.</li>
+<li>Buka <b>Settings → Pages → Deploy from a branch</b>. Pilih branch <b>main</b> dan folder <b>/(root)</b>, lalu simpan. Buka alamat HTTPS yang diberikan GitHub setelah proses selesai.</li>
+<li>Masuk dengan email dan sandi akun planner dari langkah pertama. Buat <b>sandi Bloom</b> yang berbeda, simpan kode pemulihan di tempat pribadi dan buka Bloom. Jurnal mimpi memerlukan sandi Bloom lagi.</li></ol>
+<aside>Uji dengan satu agenda contoh. Tunggu status <b>Tersinkron</b>. Buka alamat GitHub Pages yang sama di HP, masuk dengan akun yang sama dan cek agenda tadi. Sinkronisasi memerlukan internet. Saat memuat ulang halaman, kamu akan diminta masuk lagi.</aside>
+</section>
+<section id="pindah"><h2><span>4</span> Pindahkan catatan lama</h2>
+<p>Lewati langkah ini kalau kamu mau mulai dari kosong. Kedua situs memiliki penyimpanan masing-masing.</p>
+<ol><li>Di Bloom lama, tunggu sampai <b>Tersinkron</b>. Buka foto profil → <b>Pengaturan → Cadangan terenkripsi (.bloom)</b>. Masukkan lagi sandi Bloom.</li>
+<li>Pilih apakah ingin menyertakan foto (hingga 36 MB total). Buat <b>sandi cadangan</b> yang kuat, minimal 10 karakter. Simpan file .bloom dan sandinya secara terpisah. Sandi file ini tidak bisa diatur ulang.</li>
+<li>Di web GitHub, buka <b>Pengaturan → Impor file .bloom</b>. Pilih file, buka jurnal dengan sandi Bloom di web baru, lalu masukkan sandi cadangan. Periksa jumlah entri dan tekan <b>Impor entri baru</b>.</li>
+<li>Tetap di halaman itu sampai <b>Tersinkron</b>. Cek agenda, momen, catatan haid, foto, mimpi dan total qada di browser kedua. Simpan cadangan asli sampai selesai memeriksa.</li></ol>
+<aside>Impor hanya menambah entri baru. Data lama dan entri yang pernah dihapus di tujuan dilewati. Gunakan tujuan kosong agar seluruh isi cadangan masuk. Surat yang belum jatuh tempo tetap tersegel di situs asal. Setelah tanggal buka, buat cadangan baru untuk memindahkannya. Perubahan di situs lama dan GitHub tidak saling mengikuti.</aside>
+</section>
+<section id="drive"><h2>Simpan salinan ke Google Drive</h2>
+<aside><b>Opsi folder otomatis di laptop pribadi</b>
+<p>Jika sudah menggunakan Google Drive untuk desktop, pilih folder pribadi yang tersinkron dengan Drive. Di Chrome atau Edge yang mendukung pemilihan folder, buka <b>Pengaturan → Folder cadangan</b>, isi sandi khusus, atur pilihan foto dan mimpi, lalu izinkan penulisan ke folder itu. Jalur ini tidak memakai Client ID. Kamu juga bisa memilih folder lokal biasa.</p>
+<p>Bloom membuat file .bloom setelah sinkronisasi ketika halaman aktif dan terbuka, dengan jeda minimal dua menit per jenis jika data berubah. File umum tidak berisi mimpi. Untuk mencakup mimpi, centang opsinya lalu buka jurnal sampai salinan tambahan berhasil ditulis. Foto opsional hingga total 36 MB. Hanya surat yang sudah jatuh tempo yang dapat ikut.</p>
+<p>Browser menyimpan akses folder dan kunci khusus penulisan di perangkat ini. Setelah masuk lagi, berikan izin ulang jika diminta. Pilih <b>Hentikan &amp; lupakan folder</b> untuk melepas sambungan. File lama tidak dihapus. Pastikan file baru bisa dibuka, periksa status unggah di Drive dan pantau ruang kosong. Folder biasa hanya menyimpan salinan lokal.</p></aside>
+<h3>Opsi sambungan langsung dari GitHub Pages</h3>
+<p><b>Cara paling sederhana</b> · Buat cadangan .bloom, lalu unggah file itu ke <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">Drive pribadi</a>. Atur akses file agar tetap dibatasi. Untuk memulihkan, unduh file dari Drive dan ikuti langkah 4.</p>
+<details><summary>Siapkan Google untuk unggah manual dan otomatis (opsional)</summary>
+<ol><li>Di <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud</a>, buat proyek dan aktifkan <b>Google Drive API</b>. Atur Google Auth Platform, pilih audiens yang sesuai dan tambahkan emailmu sebagai pengguna uji jika aplikasi masih dalam pengujian.</li>
+<li>Tambahkan cakupan <code>https://www.googleapis.com/auth/drive.file</code>. Buat <b>OAuth Client ID</b> bertipe <b>Web application</b>. Pada <b>Authorized JavaScript origins</b> isi asal situs, misalnya <code>https://namamu.github.io</code>, tanpa nama repo atau garis miring di akhir.</li>
+<li>Salin <b>Client ID</b> ke kolom ketiga pada langkah 2 bersama dua nilai publik Supabase. Perbarui file <code>config.js</code> di GitHub. Jangan gunakan Client Secret.</li>
+<li>Buka <b>Pengaturan → Simpan cadangan ke Google Drive</b>. Pilih file .bloom yang sudah diunduh, tekan tombol simpan, pilih akun Google dan beri izin. Cek hasilnya di Drive Saya.</li></ol>
+</details>
+<h3>Cadangan otomatis selama Bloom terbuka</h3>
+<ol>
+<li>Selesaikan pengaturan Drive di atas. Izinkan pop-up untuk situs Bloom saat menghubungkan Google.</li>
+<li>Buka <b>Pengaturan → Cadangan otomatis Google Drive</b>. Buat sandi khusus untuk memulihkan salinan. Simpan di pengelola sandi. Foto bersifat opsional, maksimal total 36 MB. Maksimal file akhir 100 MB.</li>
+<li>Pilih apakah kamu juga menginginkan salinan dengan mimpi. Tekan <b>Izinkan dan mulai untuk sesi ini</b>, lalu <b>Hubungkan Google Drive</b> di jendela yang terbuka. Pilih akun pribadi. Jika dibatalkan, isi planner tetap tersimpan di Supabase saat tersinkron.</li>
+<li>Buka status Drive di layar untuk melihat waktu berhasil terakhir di browser ini. Tunggu konfirmasi tersimpan. Jika internet terputus, buka statusnya dan pilih <b>Coba lagi</b>. Kamu juga bisa memilih <b>Cadangkan sekarang</b> dan <b>Hentikan cadangan otomatis</b>.</li>
+</ol>
+<p>Setelah sinkronisasi, Bloom membuat salinan pertama, lalu memeriksa perubahan saat tab aktif. Jarak minimum antarsalinan otomatis sejenis sekitar dua menit. Setiap unggahan menghasilkan file baru di Drive Saya. Hapus salinan lama sendiri sesudah memeriksa salinan pengganti.</p>
+<aside><b>Jurnal tetap privat.</b> File bertanda <b>umum</b> tidak menyertakan mimpi. Jika opsi mimpi kamu centang, buka Jurnal mimpi dengan sandi Bloom dan tetap di sana hingga status menunjukkan berhasil <b>termasuk mimpi</b>. Salinan ini ditandai <b>lengkap</b>. Untuk memastikan, buka status Drive saat jurnal masih terbuka dan pilih <b>Cadangkan sekarang</b>. Periksa juga pilihan foto. Surat yang masih tersegel tetap di situs asal dan hitung mundur timer yang sedang berjalan dilewati.</aside>
+<p>Ketika Bloom terkunci, halaman dimuat ulang, atau izin Google kedaluwarsa, hubungkan kembali. Mode otomatis tidak bekerja selama perangkat tidur, tab tersembunyi atau situs ditutup. Google Client ID boleh dibagikan sesuai pengaturan asal situs. Token akses dan kunci cadangan hanya digunakan dalam memori sesi. Lihat <a href="https://developers.google.com/identity/oauth2/web/guides/use-token-model">masa aktif izin Google</a>.</p>
+<p>Untuk menguji pemulihan, unduh file dari Drive, buka <b>Impor file .bloom</b>, dan periksa ringkasan tanpa menekan tombol impor. Lakukan impor sungguhan hanya ke tujuan yang kamu pilih. Simpan satu salinan luring terpisah agar ada alternatif jika akun tidak dapat diakses.</p></section>
+<section id="tur"><h2>Tur singkat Bloom</h2>
+<details open><summary>Momen penting, tahun, dan warna</summary>
+<p><b>Momen penting → Tambah tanggal.</b> Isi judul dan tanggal. Kalau kamu juga mengisi jam, Bloom menampilkan hitungan jam dan menit saat tersisa kurang dari sehari. Waktunya mengikuti wilayah di Langit Bloom. Pilih <b>Sematkan</b> agar satu momen tetap di depan. Sesudah waktunya lewat, Bloom memilih tanggal berikutnya. Riwayat tetap bisa kamu buka untuk memilih <b>Jadikan momen</b>.</p>
+<p>Daftar ini terhubung dengan Study Hub dan Kalender. Mengedit atau menghapus satu entri akan mengubah daftar yang sama. Menyembunyikan kartu beranda tetap menyisakan menu Momen penting.</p>
+<p><b>Tahun</b> di samping logo mengikuti tanggal yang dibuka. Ketuk untuk melompat ke 1900–2200. Ketuk logo atau Hari ini untuk kembali mengikuti jam wilayah. Kata tahunan tersimpan terpisah.</p>
+<p><b>Pengaturan → Roda warna &amp; hiasan.</b> Di HP, buka foto profil kanan atas. Geser di roda, ketik kode HEX atau pilih salah satu contoh. Atur kecerahan dan mode terang atau gelap. Pilih motif, lalu simpan. Pilih salah satu dari 18 tema awal untuk keluar dari warna khusus. Pilih <b>Polos</b> untuk mematikan ornamen tambahan.</p></details>
+<details><summary>Laporan dan cadangan</summary>
+<p><b>Pengaturan → Ekspor laporan.</b> Pilih format PDF, Excel (.xlsx), Word (.docx), atau JSON, tanggal awal dan akhir, lalu centang kategori yang ingin dibaca. Kedua tanggal ikut dihitung. Catatan tanpa tanggal, foto, dan surat tidak masuk. Untuk catatan mingguan, bulanan, atau tahunan, masukkan seluruh periodenya.</p>
+<p>Laporan bisa dibaca tanpa sandi. Jurnal mimpi dikecualikan kecuali kamu memilihnya dan membuka jurnal. Periksa isinya sebelum membagikan file.</p>
+<p><b>Pengaturan → Cadangan terenkripsi (.bloom)</b> menyimpan data untuk dipulihkan lewat <b>Impor file .bloom</b>. Simpan sandi khusus cadangan terpisah. Surat yang masih tersegel tetap di akun asal. Laporan pilihan tanggal tidak digunakan untuk pemulihan.</p></details>
+
+<p><b>Pertama kali membuka</b> · Ketuk pengaturan langit di bawah ilustrasi, cek wilayahmu, lalu pilih <b>Auto</b>. Ganti palet lewat ikon warna. Di <b>Pengaturan → Atur kartu beranda</b>, tampilkan, sembunyikan atau urutkan kartu. Timer, cuaca, fase Bulan, belanja dan kenangan hari ini dapat dinyalakan di sana.</p>
+<details open><summary>Peta Kehidupan di Life Timeline</summary>
+<p>Buka <b>Life Timeline</b>. Ikuti jejak kelinci dari bawah menuju bendera di puncak. Setiap titik menampilkan satu kenangan. Titik dengan lingkaran emas menandai periode saat ini. Tanggal yang belum tiba belum bisa diisi.</p>
+<ul>
+<li><b>Tahunan</b> menampilkan lima tahun. Tekan satu tahun lalu <b>Lihat per bulan</b> untuk membuka Januari hingga Desember.</li>
+<li><b>Bulanan</b> menampilkan satu tahun. Gunakan panah untuk berpindah tahun. Ketuk satu bulan untuk melihat minggu-minggunya.</li>
+<li><b>Mingguan</b> mencakup minggu Senin–Minggu yang menyentuh bulan tersebut. Jika satu minggu melintasi dua bulan, titiknya tetap sama.</li>
+<li><b>Harian</b> menampilkan tujuh hari. Pilih <b>Atur rentang</b> untuk tanggal khusus, misalnya semua hari dalam satu bulan. Setiap halaman memuat sampai 12 titik.</li>
+</ul>
+<p>Tekan <b>+</b> untuk menulis kenangan. Jika tanggal persisnya terlupa, biarkan kosong. Catatan yang hanya berisi tahun, bulan atau minggu tetap tersimpan di Life Timeline. Momen bertanggal lengkap juga masuk ke Kalender Momen.</p>
+<p>Centang menunjukkan saran dari kenangan favorit atau terbaru. Bintang menandai pilihanmu. Ketuk titik untuk memilih cerita lain, menulis momen baru, atau mengedit cerita yang ditampilkan. Pilihanmu berlaku untuk satu periode pada skala tersebut. Mengedit cerita memperbarui catatan asal di semua tampilan. <b>Kosongkan titik</b> menyembunyikan pilihan tanpa menghapus kenangannya. <b>Pakai saran</b> menampilkan pilihan otomatis lagi.</p>
+<p>Untuk melihat koordinat perjalanan, gunakan <b>Peta lokasi</b> di daftar kenangan di bawah gunung. Peta gunung dapat digunakan tanpa izin lokasi.</p>
+</details>
+<details open><summary>Jadwal salat dan warna langit</summary>
+<p>Buka <b>Ibadah harian → Ubah lokasi</b>. Cari dan pilih salah satu dari 514 kota atau kabupaten, lalu tekan <b>Simpan wilayah</b>. Perhatikan perbedaan kota dan kabupaten. Pilihan awal Kota Semarang. Zona WIB, WITA atau WIT mengikuti wilayah secara otomatis.</p>
+<p>Untuk cek sekali, tekan <b>Gunakan lokasiku</b> lalu izinkan akses lokasi. Jika sesuai, simpan sebagai wilayah tetap. Untuk perjalanan, aktifkan <b>Ikuti lokasi di perangkat ini</b>. Saat Bloom aktif dan terbuka, posisi dicek saat masuk dan setiap 30 menit. Ketika kamu kembali ke tab, Bloom memeriksa lagi jika sudah lewat 30 menit. Simpan wilayah tetap untuk mematikan mode ini. Bila titik kurang akurat, periksa saran sebelum menyetujui atau pilih sendiri.</p>
+<p>Bloom mencocokkan koordinat dengan <a href="./public/Sumber-wilayah.txt">peta batas wilayah</a> di perangkat. Bloom tidak mengunggah atau menyimpan koordinat. Wilayah tetap tersinkron ke akun. Izin lokasi dan pilihan ikuti berlaku per perangkat dan browser. Gunakan HTTPS untuk akses lokasi.</p>
+<p>Bloom meminta tabel bulanan <a href="https://jadwalsholat.nu.or.id/">NU Online</a> melalui Supabase untuk wilayah dan bulan yang dibutuhkan. Hanya kode wilayah, tahun dan bulan yang diminta dari NU. Akhir bulan, Bloom juga mencoba mengambil tabel bulan berikutnya, termasuk Januari tahun baru. Bloom menyimpan hingga 18 tabel terenkripsi di browser dan memeriksa pembaruan setelah tujuh hari saat dipakai.</p>
+<p>Jika tabel belum tersedia atau gagal diperiksa, Bloom mencoba kembali. Jam tersimpan hanya muncul untuk wilayah dan bulan yang cocok. Tekan <b>Perbarui</b> atau <b>Coba lagi</b> untuk memeriksa sekarang. Cocokkan dengan jadwal masjid setempat. Bila layanan otomatis belum aktif, periksa <b>Database → Extensions</b> di Supabase, aktifkan <code>http</code> dalam skema <code>extensions</code>, lalu jalankan skrip pembaruan.</p>
+<p><b>Impor manual jika perlu</b> tetap tersedia. Pilih bulan lalu tempel satu bulan penuh dari tabel Masehi dengan urutan tanggal, imsak, Subuh, terbit, Duha, Zuhur, Asar, Magrib dan Isya. Jam memakai format HH:MM. Impor pribadi diutamakan untuk wilayah dan bulan tersebut. Setelah tabel otomatis siap, tekan <b>Pakai jadwal otomatis bulan ini</b> untuk beralih tanpa menghapus impor.</p>
+<p>Langit berubah saat Subuh, terbit, Zuhur, Asar, Magrib dan Isya. Terbit menandai pagi. Langit mengikuti waktu saat ini di zona pilihan, sedangkan kartu jadwal menampilkan tanggal yang kamu lihat. Jika data kosong, mode otomatis hanya menampilkan ilustrasi berdasarkan jam lokal. Centang ibadah dan pembayaran qada tetap kamu catat sendiri. Awal Ramadan dan Idulfitri bisa disesuaikan.</p>
+</details>
+<details><summary>Atlas dan kalender</summary>
+<p><b>Langit &amp; rasi</b> menyediakan 88 pola. Pilih rasi lalu ketuk titik atau nama bintangnya. Coba Mintaka, Alnilam dan Alnitak pada Orion. Koordinat dan garis berasal dari <a href="https://github.com/ofrohn/d3-celestial">D3-Celestial</a> dengan data XHIP. Tiap rasi dipusatkan dan diperbesar secara proporsional dalam proyeksi azimutal. Utara di atas, timur di kiri. Besar gambar antar-rasi tidak dapat langsung dibandingkan. Langit ilustrasi menggunakan pola yang sama, dengan tambahan bintang dekoratif. Kecerahan emas menandai agenda selesai. Posisi relatif terhadap cakrawala nyata berubah sesuai tempat dan waktu.</p>
+<p>Fase Bulan dihitung pada pukul 12 siang zona pilihan. Kalender langit memakai <a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a> untuk fase utama, ekuinoks, solstis dan puncak gerhana global. Periksa visibilitas setempat sebelum merencanakan pengamatan.</p>
+<p>Kalender rencana dan momen mendukung tahun 1900–2200. Gunakan menu bulan dan tahun untuk melompat. Minggu dan libur nasional berwarna merah, cuti bersama berwarna jingga. Jadwal resmi sudah dimasukkan untuk <a href="https://kemenkopmk.go.id/node/5862">2026</a> dan <a href="https://data-jdih.menpan.go.id/dokumen/2026skb002.pdf">2027</a>. Tahun lain menampilkan keterangan saat data belum ada. Jadwal bawaan berupa salinan yang perlu diperbarui bila ada revisi resmi.</p>
+</details>
+<details><summary>Proyek, belajar, dan kenangan</summary>
+<p><b>Tesis PETASA</b> adalah proyek awal. Buka <b>Atur nama &amp; tahap</b> untuk mengganti label. Posisi baris menentukan kelompok langkah. Tambahkan baris di akhir agar langkah lama tidak bergeser. Pilih <b>Proyek baru</b> untuk memisahkan progres dan catatan. Arsip masih dapat dipilih kembali. Tahun berganti tanpa menghapus proyek. Untuk mengedit kata tahun sebelumnya, buka tanggal lama, pilih <b>Buka agenda</b> dan ketuk kata di ilustrasi.</p>
+<p><b>Study Hub</b> memuat timer, target, materi, pustaka, evaluasi dan refleksi. Tekan Simpan sesi setelah belajar agar waktunya masuk riwayat dan peta 26 minggu. Materi selesai dan tingkat pemahaman dicatat terpisah.</p>
+<p><b>Life Timeline</b> menerima tahun saja, tahun dan bulan, atau tanggal lengkap. Tanggal lengkap langsung muncul di kalender momen. Foto bertanggal lengkap ikut tampil di Memory Lane. Koordinat peta opsional. Untuk mengubah rencana yang sudah terjadi, buka agenda lalu tekan <b>Jadikan momen</b>.</p>
+<p><b>Belanja &amp; celengan</b> menghubungkan wishlist ke tabungan. Saat membeli, cek harga dan opsi catat di Keuangan sebelum konfirmasi. Lihat juga Buku &amp; tontonan dan Meja pribadi untuk catatan tempel, pintasan, keputusan besar, tujuan hidup dan mood board.</p>
+</details>
+<p><small>Cuaca bersifat opsional. Hanya ketika kamu meminta prakiraan, nama wilayah atau koordinat kota dikirim ke <a href="https://open-meteo.com/">Open-Meteo</a>. Peta kenangan menggunakan data lokal Natural Earth.</small></p></section>
+
+<section id="qada"><h2>Catat qada yang kamu ingat</h2>
+<p>Buka <b>Utang &amp; qada → Catat utang salat</b>. Pilih waktu salat, isi jumlah dan tanggal, beri catatan bila perlu. Centang <b>Dahulukan sebagai prioritas</b> untuk jumlah yang ingin kamu dahulukan.</p>
+<p>Misalnya kamu mencatat 2 Subuh biasa dan 1 Subuh prioritas. Setelah qada satu kali, tekan <b>+1</b> di Subuh. Sisa menjadi 2 dan prioritas menjadi 0. Tombol <b>−</b> membatalkan satu pembayaran pada tanggal pilihanmu. Catatan pembayaran sebelumnya tetap ada.</p>
+<p>Kamu tetap bisa menekan +1 untuk qada lama yang jumlah awalnya tidak diketahui. Angka 0 berarti tidak ada sisa <b>yang tercatat</b>. Aplikasi tidak menyimpulkan kewajiban ibadah dari tanggal haid.</p></section>
+<section id="bantuan"><h2>Kalau ada kendala</h2>
+<ul><li><b>Bloom menampilkan halaman persiapan.</b> Periksa apakah nama config.js tepat dan isinya sudah diganti. Muat ulang halaman. Buka melalui GitHub Pages dengan HTTPS.</li>
+<li><b>Sudah masuk tetapi belum terhubung.</b> Cek apakah skrip SQL selesai di proyek yang sama dengan Project URL. Pastikan proyek aktif. Jangan hapus proyek atau tabel saat memperbaiki koneksi.</li>
+<li><b>Tersimpan di browser.</b> Koneksi belum tuntas. Jangan hapus data situs dulu. Hubungkan internet, masuk kembali jika perlu dan tunggu status Tersinkron. Foto serta surat memerlukan koneksi.</li>
+<li><b>Lupa sandi Bloom.</b> Gunakan Lupa sandi dan kode pemulihan. Jika lupa sandi akun planner, kelola akun yang sama di Supabase Authentication. Membuat akun baru menghasilkan ruang data baru.</li>
+<li><b>Privasi.</b> Gunakan perangkat sendiri. Kunci Bloom lalu pilih Keluar akun setelah selesai. Hindari ekspor JSON lengkap jika tidak perlu karena siapa pun yang memegangnya dapat membaca isinya. Pemilik proyek Supabase mengendalikan database dan kunci data. Batasi akses admin dan lindungi akun GitHub serta Supabase.</li></ul>
+<small>Dokumentasi resmi · <a href="https://supabase.com/docs/guides/api/api-keys">Kunci Supabase</a> · <a href="https://supabase.com/docs/guides/storage/security/access-control">Akses berkas</a> · <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site">GitHub Pages</a> · <a href="https://developers.google.com/identity/oauth2/web/guides/use-token-model">Izin Google</a> · <a href="https://developers.google.com/workspace/drive/api/guides/manage-uploads">Unggah ke Drive</a></small>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+el("copyNu").onclick=async()=>{
+ const box=el("nuSql");box.focus();box.select();
+ try{await navigator.clipboard.writeText(box.value);el("nuResult").textContent="Tersalin. Tempel di SQL Editor."}
+ catch{el("nuResult").textContent="Teks sudah dipilih. Gunakan Salin atau Ctrl + C."}
+};
+el("copy").onclick=async()=>{
+ const box=el("sql");box.focus();box.select();
+ try{await navigator.clipboard.writeText(box.value);el("copied").textContent="Tersalin. Tempel di SQL Editor."}
+ catch{el("copied").textContent="Skrip sudah dipilih. Tekan Ctrl+C atau pilih Salin."}
+};
+el("gen").onsubmit=e=>{
+ e.preventDefault();
+ const read=id=>el(id).value.trim(),note=el("note");
+ const supabaseUrl=read("url").replace(/\/+$/,""),publishableKey=read("pk"),googleClientId=read("google");
+ if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)||!/^sb_publishable_[\w-]+$/.test(publishableKey)){
+   note.textContent="Periksa Project URL dan kunci publik Supabase.";return
+ }
+ if(googleClientId&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(googleClientId)){note.textContent="Periksa Google Client ID atau kosongkan dulu.";return}
+ const file="window.BLOOM_CONFIG = "+JSON.stringify({supabaseUrl,publishableKey,googleClientId},null,2)+";\n";
+ const link=document.createElement("a");link.download="config.js";link.href=URL.createObjectURL(new Blob([file],{type:"text/javascript"}));link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),10000);note.textContent="Ganti config.js bawaan dengan hasil unduhan sebelum mengunggah ke GitHub.";
+};
+</script></body></html>

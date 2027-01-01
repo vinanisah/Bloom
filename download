@@ -1,0 +1,15 @@
+node_modules/
+*.bloom
+*.env
+.env*
+Bloom-*.json
+.DS_Store
+*.log
+*.zip
+*.pem
+*.key
+client_secret*.json
+*.tar
+Bloom-*.pdf
+Bloom-*.xlsx
+Bloom-*.docx
