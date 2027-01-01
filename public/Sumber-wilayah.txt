@@ -1,0 +1,13 @@
+Wilayah dan jadwal salat Indonesia
+Daftar kabupaten/kota dan tautan kalender Masehi berasal dari NU Online.
+https://jadwalsholat.nu.or.id/
+Jadwal diambil per wilayah dan per bulan. Periksa jadwal dengan sumber aslinya. Bloom adalah proyek pribadi yang berdiri sendiri.
+
+Batas wilayah untuk perkiraan lokasi pada perangkat
+geoBoundaries gbOpen IDN ADM2 (2020), IDN-ADM2-22746128.
+Badan Pusat Statistik (BPS - Statistics Indonesia), World Food Programme, OCHA ROAP.
+https://www.geoboundaries.org/api/current/gbOpen/IDN/ADM2/
+https://data.humdata.org/dataset/indonesia-administrative-boundary-polygons-lines-and-places-levels-0-4b
+Creative Commons Attribution 3.0 Intergovernmental Organisations (CC BY 3.0 IGO)
+https://creativecommons.org/licenses/by/3.0/igo/
+Perubahan oleh Bloom meliputi pemadanan nama, pemilihan 514 kabupaten/kota, penyederhanaan poligon dan pembulatan koordinat. Batas bersifat perkiraan. Penerbit data tidak berafiliasi dengan atau mendukung Bloom.
