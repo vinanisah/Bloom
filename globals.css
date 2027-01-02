@@ -1289,3 +1289,21 @@ dialog:has(.rpStudio){width:min(510px,94vw)}
 .rpMotifs button,.rpPresets button,.rpModes button,.rpSettings .btn,.rpChecks label.toggleCheck,.rpGrow small,.rpBadge{font-size:.875rem}
 .rpMotifs button{overflow-wrap:anywhere}
 @media(max-width:450px){.rpMotifs{grid-template-columns:repeat(3,minmax(0,1fr))}.rpModes button{font-size:.82rem}.rpBadge{font-size:.85rem}.rpGrow small{font-size:.825rem}}
+
+/* Timeline tesis: responsive Gantt, sesuai tema Bloom. */
+.thesisTimeline{display:grid;gap:10px}
+.thesisTimelineScroll{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:14px;padding:8px;background:var(--paper)}
+.thesisGantt{display:grid;gap:8px}
+.thesisGanttRow{display:grid;grid-template-columns:166px minmax(0,1fr);gap:8px;align-items:center;min-height:37px}
+.thesisPhaseName{display:grid;gap:2px;overflow-wrap:anywhere;line-height:1.3;font-size:.83rem;padding:3px 6px}
+.thesisPhaseName small{font-size:.72rem}
+.thesisMonthAxis{display:flex;align-items:center;font-size:.71rem;color:var(--muted);overflow:hidden}
+.thesisMonthAxis span{text-align:left;padding-left:3px;overflow:hidden;white-space:nowrap;border-left:1px solid var(--line)}
+.thesisPhaseTrack{position:relative;height:32px;background:var(--soft);border-radius:6px;overflow:hidden}
+.thesisPhaseBar{position:absolute;top:6px;bottom:6px;border-radius:5px;min-width:2px;box-shadow:inset 0 0 0 1px #00000018}
+.thesisMonthLine,.thesisToday{position:absolute;top:0;bottom:0;border-left:1px solid var(--line)}
+.thesisToday{border-left:2px dashed var(--deep);z-index:2}
+.thesisPhaseInfo{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.thesisColorDot{width:17px;height:17px;border-radius:5px;border:1px solid var(--line);flex:none}
+.editorB input[type=color]{height:44px;padding:4px;cursor:pointer}
+@media(max-width:600px){.thesisGanttRow{grid-template-columns:150px minmax(0,1fr)}.thesisTimelineScroll{padding:6px}.thesisPhaseName{font-size:.78rem}}

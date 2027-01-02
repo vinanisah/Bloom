@@ -39,7 +39,7 @@ export function Focus({d,put,apply,day,today,tell,go,short}:any){
  </section>
 }
 export function Study(p:any){
- const {d,put,today,day,go,apply}=p,[mode,set]=useState(0);
+ const {d,put,today,day,go,apply}=p,[mode,set]=useState(5);
  const subjects=rows(d,'learn'),log=rows(d,"session"),dates=new Set(log.map(x=>x.date));let streak=0;
  let dt=dates.has(today)?today:move(today,-1);while(dates.has(dt)){streak++;dt=move(dt,-1)}
  const scores=rows(d,"exam").sort((a,b)=>a.date.localeCompare(b.date));
@@ -47,7 +47,8 @@ export function Study(p:any){
  const review=(x:any)=>move(x.date,[1,3,7,14][x.review||0]||14);
  const inMonth=(x:any)=>x.date.startsWith(day.slice(0,7));
  return <>
- <Segments selected={mode} set={set} options={['Fokus & target','Materi','Perpustakaan','Latihan & evaluasi','Refleksi']}/>
+ <Segments selected={(mode+1)%6} set={(i:number)=>set((i+5)%6)} options={['Catatan belajar','Fokus & target','Materi','Perpustakaan','Latihan & evaluasi','Refleksi']}/>
+ {mode===5&&<Editor {...p} title="Catatan belajar" group="studynote" search addText="Catatan baru" init={{date:today}} fields={[fieldTitle,['note','Isi catatan','area',true],picture]} custom={(x:any)=><small>{x.date&&fmt(x.date)}</small>} action={(x:any,u:any,open:any)=><button className="link" onClick={open}>Buka catatan</button>} empty="Mulai dengan satu konsep tesis yang ingin kamu ingat."><p className="hint">Ruang catatan tesis: cukup judul, isi, dan foto opsional. Cari kata kunci pada judul atau isi catatan; ketuk judul untuk membaca lengkap.</p></Editor>}
  {mode===0&&<><div className="grid"><Focus {...p}/><Editor {...p} group="count" title="Hitung mundur" fields={[fieldTitle,['date','Tenggat','date',true],noteField,picture]} sort={(a:any,b:any)=>a.date.localeCompare(b.date)} custom={(x:any)=><div><b>{left(distance(x.date,today))}</b> · {fmt(x.date)}</div>} action={(x:any)=><button className="link" onClick={()=>go(1,x.date)}>Lihat tanggal</button>} empty="Tambahkan sempro, sidang, wisuda, atau target pribadi."/></div>
  <section className="card stack"><div className="line wrap"><h2>26 minggu belajar</h2><b>{streak} hari beruntun</b></div>
  <div className="heatB">{Array.from({length:182},(_,i)=>{const s=move(today,i-181),n=log.filter(x=>x.date===s).reduce((v,x)=>v+x.seconds,0);return <button key={s} title={fmt(s)+' · '+dur(n)} aria-label={fmt(s)+' · '+dur(n)} onClick={()=>go(1,s)} style={{background:n?'var(--deep)':'var(--line)',opacity:n?Math.min(1,.4+n/5600):1}}/>})}</div>
