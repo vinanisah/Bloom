@@ -9,7 +9,9 @@ import {Observatory,Panorama,phenomena,phaseFor} from './sky';
 import {usePrayer} from './nu-ui';
 import {clock,PrayerPanel,DayBar,SkyOptions,Jump,Special,OtherView,Upcoming,Weather,holidays,categories,eventTone,pad} from './rhythm';
 import {Study,Shows,Focus} from './study';
-import {Dashboard,widgetOrder,projectInfo,ProjectTools,Islam,rows} from './collection';
+import {Dashboard,widgetOrder,projectInfo,ProjectTools,Islam,rows,Editor} from './collection';
+import * as thesisUI from "react/jsx-runtime";
+import {ThesisTimeline,GuidancePhotos} from "./thesis-tools.js";
 import {Timeline,Desk} from './life';
 import {Shopping,Expenses,expenses} from './pocket';
 import {useMemo,useState,useEffect,useRef,ReactNode,FormEvent} from "react";
@@ -310,7 +312,9 @@ function Planner({session}:{session:Session}){
         </section>
       })}
     </div>
+    <ThesisTimeline {...b} ui={thesisUI} Editor={Editor} rows={rows} uid={uid} fmt={fmt}/>
     <section className="card"><Title icon={NotebookPen} title={project.label}/>{note(guidance,"Tulis catatan dan langkah berikutnya…",5)}<p className="hint">{fmt(day)} · Ubah tanggal di atas untuk melihat catatan proyek lain.</p></section>
+    <GuidancePhotos {...b} ui={thesisUI} Editor={Editor} rows={rows} fmt={fmt}/>
     </>
   }
   function tickQada(i:number){
