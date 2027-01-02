@@ -25,6 +25,8 @@ import {Transfer} from "./transfer";
 import {Owed} from "./owed";
 import {prayerDues,prayers,types,moods,dayKey,from,move,monthMove,fmt,uid,rupiah,matching,trackers,taskKeys,prayerCount,progress,stats,balances,Entry,qadaCounts,qadaRecords,stages,thesisSteps,dreamEntries} from "./model";
 import {PrivateBloom,Password,DreamCover,SafeImage,revoke,lockNow} from "./privacy";
+import * as lockUI from "react/jsx-runtime";
+import {AutoLockOption} from "./auto-lock.js";
 import {Session,call} from "./session";
 import {Collection,Letters,Monthly,Wrapped,OnThisDay,Highlights} from "./keepsakes";
 import {toMemory,linkedMemory} from "./memories";
@@ -484,7 +486,7 @@ function Planner({session}:{session:Session}){
       <div className="infobox"><strong className="row"><LockKeyhole/> Planner privat · {status}</strong>
         <p>{local?"Perubahan yang menunggu sinkronisasi tersimpan sementara di browser ini. Data tersinkron ada di Supabase.":"Penyimpanan browser tidak tersedia. Tetap terhubung sampai data tersinkron."} Untuk membuka di HP atau browser lain, gunakan tautan ini dan akun planner yang sama. Tunggu status Tersinkron sebelum berpindah.</p>
         <button className="link" onClick={()=>{sync();tell("Memeriksa sinkronisasi…")}}><RotateCcw/>Sinkronkan sekarang</button></div>
-      <div className="infobox"><strong className="row"><LockKeyhole/>Sandi Bloom aktif</strong><p>Bloom terkunci setelah 5 menit tanpa aktivitas. Mimpi dikunci lagi saat pindah halaman atau tab browser. Untuk mengganti sandi, kunci Bloom lalu pilih Ganti sandi.</p>
+      <div className="infobox"><strong className="row"><LockKeyhole/>Sandi Bloom aktif</strong><AutoLockOption ui={lockUI} useState={useState} useEffect={useEffect}/><p>Mimpi dikunci lagi saat pindah halaman atau tab browser. Untuk mengganti sandi, kunci Bloom lalu pilih Ganti sandi.</p>
       <button className="link" onClick={()=>lockNow(session)}>Kunci Bloom sekarang</button></div>
       <button className="btn" onClick={()=>open("transfer")}><LockKeyhole/>Cadangan terenkripsi (.bloom)</button>
       <label className="btn light"><Upload/>Impor file .bloom<input hidden type="file" accept=".bloom,application/octet-stream" onChange={e=>{const file=e.target.files?.[0];if(file)open("restore","",file)}}/></label>
