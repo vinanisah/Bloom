@@ -4,6 +4,8 @@ import {FormEvent,ReactNode,useEffect,useState} from "react";
 import {LockKeyhole,KeyRound,Eye,EyeOff,ShieldCheck,CloudMoon} from "lucide-react";
 import {Session,proof,access,makeKey,call} from "./session";
 import {Bow} from "./art";
+import * as lockUI from "react/jsx-runtime";
+import {bindAutoLock,AutoLockOption} from "./auto-lock.js";
 type Mode="login"|"create"|"change"|"recover"|"dream";
 type Info={owner:string,salt:string};
 async function info():Promise<Info>{
@@ -73,21 +75,12 @@ export function Password({onOpen,main}:{onOpen:(s:Session)=>void,main?:Session})
 export function revoke(s:Session){access(s.owner,{mode:"lock"},s).catch(()=>{})}
 export function PrivateBloom({children}:{children:(s:Session)=>ReactNode}){
  const [active,open]=useState<Session|null>(null);
- useEffect(()=>{
-   if(!active)return;
-   let last=Date.now();
-   const touch=()=>{if(Date.now()-last>=300000)active.exit();else last=Date.now()};
-   const tick=()=>{if(Date.now()-last>=300000)active.exit()};
-   const timer=setInterval(tick,2000),events=["keydown","pointerdown","scroll","input","touchstart"];
-   events.forEach(k=>window.addEventListener(k,touch,true));window.addEventListener("pagehide",active.exit);document.addEventListener("visibilitychange",tick);
-   const bus=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("bloom-lock"):null;
-   if(bus)bus.onmessage=()=>active.exit();
-   return ()=>{bus?.close();clearInterval(timer);events.forEach(k=>window.removeEventListener(k,touch,true));document.removeEventListener("visibilitychange",tick);window.removeEventListener("pagehide",active.exit)};
- },[active]);
+ useEffect(()=>{if(active)return bindAutoLock(active)},[active]);
  if(active)return children(active);
  return <div className="lockScreen"><section className="card lockCard"><div className="lockBrand"><Bow/>Bloom <LockKeyhole/></div>
    <img className="lockPet" src="./public/hug.webp" alt=""/>
    <Password onOpen={s=>{s.exit=()=>{revoke(s);open(prev=>prev===s?null:prev)};open(s)}}/>
+ <AutoLockOption ui={lockUI} useState={useState} useEffect={useEffect}/>
  <button type="button" className="link" style={{marginTop:16}} onClick={async()=>{try{await client?.auth.signOut({scope:"local"})}finally{location.reload()}}}>Keluar akun</button>
  </section></div>
 }
